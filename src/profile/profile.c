@@ -141,6 +141,7 @@ static const op_device_profile_t OP_PROFILES[] = {
         OP_PROFILE_CHIP_MS2109,
         (op_capability_flags_t)OP_CAPABILITY_VIDEO_CAPTURE
         | (op_capability_flags_t)OP_CAPABILITY_VIDEO_INPUT_STATUS
+        | (op_capability_flags_t)OP_CAPABILITY_USB_ROLE_SWITCH
         | (op_capability_flags_t)OP_CAPABILITY_CHIP_REGISTER_ACCESS
         | (op_capability_flags_t)OP_CAPABILITY_FIRMWARE_INFO
     },

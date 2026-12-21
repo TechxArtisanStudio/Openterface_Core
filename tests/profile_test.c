@@ -130,6 +130,10 @@ static void test_profile_match_vendor_filter(void) {
     profile = op_profile_match(0x534D, 0x2109, OP_DEVICE_IF_CAMERA);
     ASSERT_TRUE(profile != NULL, "ms2109-video found");
     ASSERT_EQ_STR("ms2109-video", profile->profile_id, "matches ms2109-video");
+    ASSERT_EQ_INT(OP_VIDEO_CHIP_MS2109, profile->chip_hint, "ms2109-video chip_hint");
+    ASSERT_TRUE(op_profile_has_capability(profile, OP_CAPABILITY_USB_ROLE_SWITCH) != 0, "ms2109-video has usb_role_switch");
+    ASSERT_TRUE(op_profile_has_capability(profile, OP_CAPABILITY_CHIP_REGISTER_ACCESS) != 0, "ms2109-video has chip_register");
+    ASSERT_TRUE(op_profile_has_capability(profile, OP_CAPABILITY_FIRMWARE_INFO) != 0, "ms2109-video has firmware_info");
 
     /* Macrosilicon 345F -> ms21xx series */
     profile = op_profile_match(0x345F, 0x2132, OP_DEVICE_IF_CAMERA);
