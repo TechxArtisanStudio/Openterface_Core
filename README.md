@@ -157,3 +157,18 @@ CH9329 keyboard/mouse packets use:
 - **Keyboard** (14 bytes): `57 AB 00 02 08 | mod | 00 | k1..k6 | checksum`
 - **Mouse rel** (11 bytes): `57 AB 00 05 05 | 01 | btn | dx | dy | wheel | checksum`
 - **Checksum**: sum of all bytes except last, masked to 8 bits
+
+### Mouse extension (Button 4/5 + AC Pan)
+
+Firmware advertising `OP_CH9329_CAP_MOUSE_EXT` (GET_INFO reply `data[4]` bit0)
+accepts extended 0x04/0x05 frames with the same length and checksum layout:
+
+- `data[0]` carries AC Pan (`int8`, positive = right, `0` = none) instead of
+  the legacy fixed mode byte (`0x01` relative / `0x02` absolute).
+- `buttons` bit3 = Button 4 (Back), bit4 = Button 5 (Forward).
+
+Use `op_input_build_mouse_rel_ext` / `op_input_build_mouse_abs_ext` (or the
+`op_ch9329_*_packet_ext` wrappers) only when `op_ch9329_has_mouse_ext()` is
+true for the parsed GET_INFO capability byte. Legacy firmware and stock CH9329
+report `0x00`: keep using the legacy builders, which write the mode byte at
+`data[0]`.

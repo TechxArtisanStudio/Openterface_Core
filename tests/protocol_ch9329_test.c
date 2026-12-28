@@ -214,6 +214,93 @@ static void test_parse_usb_switch_response_null_status(void) {
     ASSERT_EQ_INT(OP_STATUS_INVALID_ARGUMENT, result, "NULL status returns INVALID_ARGUMENT");
 }
 
+/* ── Mouse extension & GET_INFO capability tests ──────────────────────── */
+
+static void test_mouse_ext_wrappers(void) {
+    uint8_t rel[OP_CH9329_PKT_MOUSE_REL_SIZE];
+    uint8_t abs[OP_CH9329_PKT_MOUSE_ABS_SIZE];
+    op_ch9329_parsed_packet_t parsed;
+    int len;
+
+    len = op_ch9329_build_mouse_rel_packet_ext(rel, OP_INPUT_MS_BTN_BACK, -3, 4, 1, -2);
+    ASSERT_EQ_INT(OP_CH9329_PKT_MOUSE_REL_SIZE, len, "ext rel length");
+    ASSERT_EQ_INT(OP_STATUS_OK, op_ch9329_parse_packet(rel, len, &parsed), "ext rel parse");
+    ASSERT_EQ_INT(-2, (int8_t)parsed.data[0], "ext rel hpan");
+    ASSERT_EQ_INT(OP_INPUT_MS_BTN_BACK, parsed.data[1], "ext rel buttons");
+
+    len = op_ch9329_build_mouse_abs_packet_ext(abs, OP_INPUT_MS_BTN_FORWARD, 1000, 2000, -1, 5);
+    ASSERT_EQ_INT(OP_CH9329_PKT_MOUSE_ABS_SIZE, len, "ext abs length");
+    ASSERT_EQ_INT(OP_STATUS_OK, op_ch9329_parse_packet(abs, len, &parsed), "ext abs parse");
+    ASSERT_EQ_INT(5, parsed.data[0], "ext abs hpan");
+    ASSERT_EQ_INT(OP_INPUT_MS_BTN_FORWARD, parsed.data[1], "ext abs buttons");
+}
+
+static void test_parse_get_info_response(void) {
+    uint8_t response[OP_CH9329_PKT_GET_INFO_SIZE];
+    op_ch9329_get_info_t info;
+    op_status_t status;
+
+    response[0] = OP_CH9329_HEADER_0;
+    response[1] = OP_CH9329_HEADER_1;
+    response[2] = OP_CH9329_ADDR_DEFAULT;
+    response[3] = OP_CH9329_RESP_GET_INFO;
+    response[4] = OP_CH9329_PKT_GET_INFO_DATA_SIZE;
+    response[5] = 0x03; /* board selector */
+    response[6] = 0x01; /* target connected */
+    response[7] = 0x07; /* indicators */
+    response[8] = 0x06; /* firmware version */
+    response[9] = OP_CH9329_CAP_MOUSE_EXT;
+    response[10] = 0x00;
+    response[11] = 0x00;
+    response[12] = 0x00;
+    response[13] = op_ch9329_checksum(response, OP_CH9329_PKT_GET_INFO_SIZE);
+
+    status = op_ch9329_parse_get_info_response(response, sizeof(response), &info);
+    ASSERT_EQ_INT(OP_STATUS_OK, status, "parse GET_INFO returns OK");
+    ASSERT_EQ_INT(0x03, info.version, "version");
+    ASSERT_EQ_INT(0x01, info.target_connected, "target connected");
+    ASSERT_EQ_INT(0x07, info.indicators, "indicators");
+    ASSERT_EQ_INT(0x06, info.firmware_version, "firmware version");
+    ASSERT_EQ_INT(0x01, info.capabilities, "capabilities");
+    ASSERT_TRUE(op_ch9329_has_mouse_ext(info.capabilities), "mouse extension advertised");
+    ASSERT_TRUE(!op_ch9329_has_mouse_ext(0x00), "legacy capability has no mouse extension");
+
+    /* Legacy / stock reply: capability byte zero. */
+    response[9] = 0x00;
+    response[13] = op_ch9329_checksum(response, OP_CH9329_PKT_GET_INFO_SIZE);
+    status = op_ch9329_parse_get_info_response(response, sizeof(response), &info);
+    ASSERT_EQ_INT(OP_STATUS_OK, status, "legacy GET_INFO parses");
+    ASSERT_TRUE(!op_ch9329_has_mouse_ext(info.capabilities), "legacy reply gates extension off");
+
+    /* Bad checksum. */
+    response[9] = OP_CH9329_CAP_MOUSE_EXT;
+    response[13] ^= 0xFF;
+    ASSERT_EQ_INT(OP_STATUS_IO_ERROR,
+                  op_ch9329_parse_get_info_response(response, sizeof(response), &info),
+                  "bad checksum returns IO_ERROR");
+
+    /* Bad command. */
+    response[13] = op_ch9329_checksum(response, OP_CH9329_PKT_GET_INFO_SIZE);
+    response[3] = 0x01;
+    response[13] = op_ch9329_checksum(response, OP_CH9329_PKT_GET_INFO_SIZE);
+    ASSERT_EQ_INT(OP_STATUS_IO_ERROR,
+                  op_ch9329_parse_get_info_response(response, sizeof(response), &info),
+                  "bad command returns IO_ERROR");
+
+    /* Short packet / NULL. */
+    response[3] = OP_CH9329_RESP_GET_INFO;
+    response[13] = op_ch9329_checksum(response, OP_CH9329_PKT_GET_INFO_SIZE);
+    ASSERT_EQ_INT(OP_STATUS_IO_ERROR,
+                  op_ch9329_parse_get_info_response(response, sizeof(response) - 1, &info),
+                  "short packet returns IO_ERROR");
+    ASSERT_EQ_INT(OP_STATUS_INVALID_ARGUMENT,
+                  op_ch9329_parse_get_info_response(NULL, sizeof(response), &info),
+                  "NULL packet");
+    ASSERT_EQ_INT(OP_STATUS_INVALID_ARGUMENT,
+                  op_ch9329_parse_get_info_response(response, sizeof(response), NULL),
+                  "NULL out");
+}
+
 static void test_wrapper_functions(void) {
     uint8_t keyboard_pkt[OP_CH9329_PKT_KEYBOARD_SIZE];
     uint8_t mouse_rel_pkt[OP_CH9329_PKT_MOUSE_REL_SIZE];
@@ -625,6 +712,8 @@ int main(void) {
     RUN_TEST(test_parse_usb_switch_response_null_packet);
     RUN_TEST(test_parse_usb_switch_response_null_status);
     RUN_TEST(test_wrapper_functions);
+    RUN_TEST(test_mouse_ext_wrappers);
+    RUN_TEST(test_parse_get_info_response);
     RUN_TEST(test_parse_keyboard_packet);
     RUN_TEST(test_parse_mouse_rel_packet);
     RUN_TEST(test_parse_mouse_abs_packet);

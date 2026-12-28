@@ -141,6 +141,59 @@ static void test_mouse_abs_packet(void) {
     ASSERT_EQ_INT(saved != op_input_checksum(pkt, OP_INPUT_PKT_MOUSE_ABS_SIZE), 1, "checksum changes with data");
 }
 
+/* -- Mouse extension (Button4/5 + AC Pan) -------------------------------- */
+
+static void test_mouse_ext_packet(void) {
+    uint8_t pkt[OP_INPUT_PKT_MOUSE_REL_SIZE];
+    uint8_t abs[OP_INPUT_PKT_MOUSE_ABS_SIZE];
+    int len;
+
+    /* Extended relative frame: data[0]=hpan, data[1]=buttons, dx, dy, wheel */
+    len = op_input_build_mouse_rel_ext(pkt,
+        OP_INPUT_MS_BTN_BACK | OP_INPUT_MS_BTN_FORWARD, 10, -20, 3, -5);
+    ASSERT_EQ_INT(OP_INPUT_PKT_MOUSE_REL_SIZE, len, "ext rel length");
+    ASSERT_EQ_INT(0x57, pkt[0], "ext rel header0");
+    ASSERT_EQ_INT(0xAB, pkt[1], "ext rel header1");
+    ASSERT_EQ_INT(OP_INPUT_CMD_MS_REL, pkt[3], "ext rel cmd");
+    ASSERT_EQ_INT(0x05, pkt[4], "ext rel data length");
+    ASSERT_EQ_INT(-5, (int8_t)pkt[5], "ext rel hpan in data[0]");
+    ASSERT_EQ_INT(OP_INPUT_MS_BTN_BACK | OP_INPUT_MS_BTN_FORWARD, pkt[6], "ext rel buttons");
+    ASSERT_EQ_INT(10, (int8_t)pkt[7], "ext rel dx");
+    ASSERT_EQ_INT(-20, (int8_t)pkt[8], "ext rel dy");
+    ASSERT_EQ_INT(3, (int8_t)pkt[9], "ext rel wheel");
+    ASSERT_EQ_INT(pkt[10], op_input_checksum(pkt, OP_INPUT_PKT_MOUSE_REL_SIZE), "ext rel checksum");
+
+    /* hpan = 0 must stay 0x00, not the legacy 0x01 relative mode byte. */
+    op_input_build_mouse_rel_ext(pkt, OP_INPUT_MS_BTN_NONE, 0, 0, 0, 0);
+    ASSERT_EQ_INT(0x00, pkt[5], "ext rel zero hpan byte");
+    ASSERT_EQ_INT(0x00, pkt[6], "ext rel no buttons");
+
+    /* Only the low 5 button bits are emitted. */
+    op_input_build_mouse_rel_ext(pkt, 0xFF, 0, 0, 0, 0);
+    ASSERT_EQ_INT(OP_INPUT_MS_BTN_MASK, pkt[6], "ext rel buttons masked to 0x1F");
+
+    /* Extended absolute frame: data[0]=hpan, data[1]=buttons, x, y, wheel */
+    len = op_input_build_mouse_abs_ext(abs,
+        OP_INPUT_MS_BTN_LEFT | OP_INPUT_MS_BTN_FORWARD, 0x0123, 0x0456, -1, 7);
+    ASSERT_EQ_INT(OP_INPUT_PKT_MOUSE_ABS_SIZE, len, "ext abs length");
+    ASSERT_EQ_INT(OP_INPUT_CMD_MS_ABS, abs[3], "ext abs cmd");
+    ASSERT_EQ_INT(0x07, abs[4], "ext abs data length");
+    ASSERT_EQ_INT(7, abs[5], "ext abs hpan in data[0]");
+    ASSERT_EQ_INT(OP_INPUT_MS_BTN_LEFT | OP_INPUT_MS_BTN_FORWARD, abs[6], "ext abs buttons");
+    ASSERT_EQ_INT(0x23, abs[7], "ext abs x low");
+    ASSERT_EQ_INT(0x01, abs[8], "ext abs x high");
+    ASSERT_EQ_INT(0x56, abs[9], "ext abs y low");
+    ASSERT_EQ_INT(0x04, abs[10], "ext abs y high");
+    ASSERT_EQ_INT(-1, (int8_t)abs[11], "ext abs wheel");
+    ASSERT_EQ_INT(abs[12], op_input_checksum(abs, OP_INPUT_PKT_MOUSE_ABS_SIZE), "ext abs checksum");
+
+    /* Legacy builders keep the fixed mode bytes for stock/legacy targets. */
+    op_input_build_mouse_rel(pkt, OP_INPUT_MS_BTN_NONE, 0, 0, 0);
+    ASSERT_EQ_INT(0x01, pkt[5], "legacy rel mode byte");
+    op_input_build_mouse_abs(abs, OP_INPUT_MS_BTN_NONE, 0, 0, 0);
+    ASSERT_EQ_INT(0x02, abs[5], "legacy abs mode byte");
+}
+
 /* -- Press + release ----------------------------------------------------─ */
 
 static void test_press_release(void) {
@@ -493,6 +546,7 @@ int main(void) {
     RUN_TEST(test_keyboard_packet);
     RUN_TEST(test_mouse_packet);
     RUN_TEST(test_mouse_abs_packet);
+    RUN_TEST(test_mouse_ext_packet);
     RUN_TEST(test_press_release);
     RUN_TEST(test_hid_codes);
     RUN_TEST(test_char_to_hid);

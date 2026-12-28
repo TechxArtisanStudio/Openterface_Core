@@ -20,6 +20,8 @@ extern "C" {
 #define OP_CH9329_PKT_MOUSE_ABS_SIZE OP_INPUT_PKT_MOUSE_ABS_SIZE
 #define OP_CH9329_PKT_USB_SWITCH_SIZE 11u
 #define OP_CH9329_PKT_USB_SWITCH_RESPONSE_SIZE 7u
+#define OP_CH9329_CMD_GET_INFO 0x01u
+#define OP_CH9329_RESP_GET_INFO (OP_CH9329_CMD_GET_INFO | 0x80u)
 #define OP_CH9329_CMD_KEYBOARD OP_INPUT_CMD_KB
 #define OP_CH9329_CMD_MOUSE_REL OP_INPUT_CMD_MS_REL
 #define OP_CH9329_CMD_MOUSE_ABS OP_INPUT_CMD_MS_ABS
@@ -28,6 +30,15 @@ extern "C" {
 #define OP_CH9329_RESP_KEYBOARD (OP_CH9329_CMD_KEYBOARD | 0x80u)
 #define OP_CH9329_RESP_MOUSE_REL (OP_CH9329_CMD_MOUSE_REL | 0x80u)
 #define OP_CH9329_RESP_MOUSE_ABS (OP_CH9329_CMD_MOUSE_ABS | 0x80u)
+#define OP_CH9329_PKT_GET_INFO_DATA_SIZE 8u
+#define OP_CH9329_PKT_GET_INFO_SIZE (5u + OP_CH9329_PKT_GET_INFO_DATA_SIZE + 1u)
+
+/* GET_INFO reply data[4] capability bitmap. Legacy firmware and stock
+ * CH9329 report 0x00. */
+/* bit0: mouse extension — payload buttons bit3 = Button 4 (Back),
+ * bit4 = Button 5 (Forward); payload data[0] = AC Pan (horizontal wheel)
+ * in 0x04/0x05 frames. */
+#define OP_CH9329_CAP_MOUSE_EXT 0x01u
 #define OP_CH9329_USB_SWITCH_HOST 0x00u
 #define OP_CH9329_USB_SWITCH_TARGET 0x01u
 #define OP_CH9329_USB_SWITCH_QUERY 0x03u
@@ -37,6 +48,11 @@ void op_ch9329_hex_dump(const uint8_t data[], int len, char out[]);
 int op_ch9329_build_keyboard_packet(uint8_t out[OP_CH9329_PKT_KEYBOARD_SIZE], uint8_t modifiers, const uint8_t keys[], int num_keys, uint8_t flags);
 int op_ch9329_build_mouse_rel_packet(uint8_t out[OP_CH9329_PKT_MOUSE_REL_SIZE], uint8_t buttons, int8_t dx, int8_t dy, int8_t wheel);
 int op_ch9329_build_mouse_abs_packet(uint8_t out[OP_CH9329_PKT_MOUSE_ABS_SIZE], uint8_t buttons, uint16_t x, uint16_t y, int8_t wheel);
+/* Mouse-extension variants: payload data[0] carries AC Pan (int8) instead of
+ * the legacy mode byte; buttons bit3/bit4 = Button 4 (Back) / Button 5
+ * (Forward). Gate on OP_CH9329_CAP_MOUSE_EXT from the GET_INFO reply. */
+int op_ch9329_build_mouse_rel_packet_ext(uint8_t out[OP_CH9329_PKT_MOUSE_REL_SIZE], uint8_t buttons, int8_t dx, int8_t dy, int8_t wheel, int8_t hpan);
+int op_ch9329_build_mouse_abs_packet_ext(uint8_t out[OP_CH9329_PKT_MOUSE_ABS_SIZE], uint8_t buttons, uint16_t x, uint16_t y, int8_t wheel, int8_t hpan);
 int op_ch9329_build_press_release_packets(uint8_t out[2 * OP_CH9329_PKT_KEYBOARD_SIZE], uint8_t modifiers, uint8_t hid_code, uint8_t flags);
 int op_ch9329_build_usb_switch_packet(uint8_t out[OP_CH9329_PKT_USB_SWITCH_SIZE], uint8_t request_type);
 op_status_t op_ch9329_parse_usb_switch_response(const uint8_t *packet, size_t length, uint8_t *out_status);
@@ -80,6 +96,29 @@ op_status_t op_ch9329_parse_packet(const uint8_t *raw, int len,
                                     op_ch9329_parsed_packet_t *out);
 
 /* ── Specific response parsers ──────────────────────────────────────────── */
+
+/** GET_INFO response (cmd = 0x81, 8-byte payload).
+ *
+ *  Layout: data[0] board selector / chip version, data[1] target USB
+ *  connected (0x01 = enumerated), data[2] keyboard LED bits, data[3]
+ *  firmware version (0 on legacy/stock), data[4] capability bitmap (0 on
+ *  legacy firmware / stock CH9329), data[5..7] reserved. */
+typedef struct {
+    uint8_t version;           /* data[0] */
+    uint8_t target_connected;  /* data[1] */
+    uint8_t indicators;        /* data[2] */
+    uint8_t firmware_version;  /* data[3] */
+    uint8_t capabilities;      /* data[4] */
+} op_ch9329_get_info_t;
+
+/** Parse a GET_INFO response packet (14 bytes expected).
+ * @return OP_STATUS_OK on success, OP_STATUS_INVALID_ARGUMENT on NULL,
+ *         OP_STATUS_IO_ERROR on malformed header/length/checksum. */
+op_status_t op_ch9329_parse_get_info_response(const uint8_t *packet, size_t length,
+                                              op_ch9329_get_info_t *out);
+
+/** True when a GET_INFO capability bitmap advertises the mouse extension. */
+bool op_ch9329_has_mouse_ext(uint8_t capabilities);
 
 /** Keyboard response (cmd = 0x82).
  * Echoes back the keyboard packet data: modifiers + reserved + 6 key slots. */

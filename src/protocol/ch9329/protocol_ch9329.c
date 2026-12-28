@@ -22,6 +22,14 @@ int op_ch9329_build_mouse_abs_packet(uint8_t out[OP_CH9329_PKT_MOUSE_ABS_SIZE], 
     return op_input_build_mouse_abs(out, buttons, x, y, wheel);
 }
 
+int op_ch9329_build_mouse_rel_packet_ext(uint8_t out[OP_CH9329_PKT_MOUSE_REL_SIZE], uint8_t buttons, int8_t dx, int8_t dy, int8_t wheel, int8_t hpan) {
+    return op_input_build_mouse_rel_ext(out, buttons, dx, dy, wheel, hpan);
+}
+
+int op_ch9329_build_mouse_abs_packet_ext(uint8_t out[OP_CH9329_PKT_MOUSE_ABS_SIZE], uint8_t buttons, uint16_t x, uint16_t y, int8_t wheel, int8_t hpan) {
+    return op_input_build_mouse_abs_ext(out, buttons, x, y, wheel, hpan);
+}
+
 int op_ch9329_build_press_release_packets(uint8_t out[2 * OP_CH9329_PKT_KEYBOARD_SIZE], uint8_t modifiers, uint8_t hid_code, uint8_t flags) {
     return op_input_build_press_release(out, modifiers, hid_code, flags);
 }
@@ -112,6 +120,40 @@ op_status_t op_ch9329_parse_packet(const uint8_t *raw, int len,
     }
 
     return OP_STATUS_OK;
+}
+
+op_status_t op_ch9329_parse_get_info_response(const uint8_t *packet, size_t length,
+                                              op_ch9329_get_info_t *out) {
+    if (packet == NULL || out == NULL) {
+        return OP_STATUS_INVALID_ARGUMENT;
+    }
+
+    if (length < OP_CH9329_PKT_GET_INFO_SIZE) {
+        return OP_STATUS_IO_ERROR;
+    }
+
+    if (packet[0] != OP_CH9329_HEADER_0 || packet[1] != OP_CH9329_HEADER_1 || packet[2] != OP_CH9329_ADDR_DEFAULT) {
+        return OP_STATUS_IO_ERROR;
+    }
+
+    if (packet[3] != OP_CH9329_RESP_GET_INFO || packet[4] != (uint8_t)OP_CH9329_PKT_GET_INFO_DATA_SIZE) {
+        return OP_STATUS_IO_ERROR;
+    }
+
+    if (op_ch9329_checksum(packet, (int)OP_CH9329_PKT_GET_INFO_SIZE) != packet[OP_CH9329_PKT_GET_INFO_SIZE - 1u]) {
+        return OP_STATUS_IO_ERROR;
+    }
+
+    out->version = packet[5];
+    out->target_connected = packet[6];
+    out->indicators = packet[7];
+    out->firmware_version = packet[8];
+    out->capabilities = packet[9];
+    return OP_STATUS_OK;
+}
+
+bool op_ch9329_has_mouse_ext(uint8_t capabilities) {
+    return (capabilities & (uint8_t)OP_CH9329_CAP_MOUSE_EXT) != 0;
 }
 
 op_status_t op_ch9329_parse_keyboard_response(const uint8_t *packet, size_t length,

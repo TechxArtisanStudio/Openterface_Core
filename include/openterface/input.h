@@ -60,6 +60,14 @@ extern "C" {
 #define OP_INPUT_MS_BTN_LEFT   0x01
 #define OP_INPUT_MS_BTN_RIGHT  0x02
 #define OP_INPUT_MS_BTN_MIDDLE 0x04
+/* Button 4 (Back) / Button 5 (Forward) need the mouse extension; see
+ * op_input_build_mouse_rel_ext / op_input_build_mouse_abs_ext. */
+#define OP_INPUT_MS_BTN_BACK     0x08
+#define OP_INPUT_MS_BTN_FORWARD  0x10
+#define OP_INPUT_MS_BTN_BUTTON4  OP_INPUT_MS_BTN_BACK
+#define OP_INPUT_MS_BTN_BUTTON5  OP_INPUT_MS_BTN_FORWARD
+/* Bits accepted by the extended mouse frames (buttons field is 5 bits). */
+#define OP_INPUT_MS_BTN_MASK     0x1F
 
 /* ── Parsed types ───────────────────────────────────────────────────────── */
 
@@ -117,19 +125,52 @@ int op_input_build_keyboard(uint8_t out[OP_INPUT_PKT_KEYBOARD_SIZE],
                              int num_keys,
                              uint8_t flags);
 
-/** Build a CH9329 relative-mouse packet. */
+/** Build a CH9329 relative-mouse packet (legacy layout).
+ *
+ *  Payload data[0] is the fixed relative-mode byte (0x01), which stock CH9329
+ *  and legacy Openterface firmware expect. Use this builder only when the
+ *  target does not advertise the mouse extension (GET_INFO capability bit0,
+ *  OP_CH9329_CAP_MOUSE_EXT). */
 int op_input_build_mouse_rel(uint8_t out[OP_INPUT_PKT_MOUSE_REL_SIZE],
                               uint8_t buttons,
                               int8_t dx,
                               int8_t dy,
                               int8_t wheel);
 
-/** Build a CH9329 absolute-mouse packet. */
+/** Build a CH9329 absolute-mouse packet (legacy layout, data[0] = 0x02 mode). */
 int op_input_build_mouse_abs(uint8_t out[OP_INPUT_PKT_MOUSE_ABS_SIZE],
                               uint8_t buttons,
                               uint16_t x,
                               uint16_t y,
                               int8_t wheel);
+
+/** Build a CH9329 relative-mouse packet with the mouse extension.
+ *
+ *  Frame size (OP_INPUT_PKT_MOUSE_REL_SIZE), header, payload length and
+ *  checksum are unchanged from the legacy builder. The payload is:
+ *    [hpan][buttons][dx][dy][wheel]
+ *  where hpan is AC Pan as int8 (positive pans right; 0 = no pan) and
+ *  buttons may set bit3 (Button 4 / Back) and bit4 (Button 5 / Forward).
+ *  data[0] carries hpan instead of the legacy 0x01 mode byte, so send this
+ *  only to firmware advertising OP_CH9329_CAP_MOUSE_EXT. */
+int op_input_build_mouse_rel_ext(uint8_t out[OP_INPUT_PKT_MOUSE_REL_SIZE],
+                                  uint8_t buttons,
+                                  int8_t dx,
+                                  int8_t dy,
+                                  int8_t wheel,
+                                  int8_t hpan);
+
+/** Build a CH9329 absolute-mouse packet with the mouse extension.
+ *
+ *  Payload is [hpan][buttons][x_lo][x_hi][y_lo][y_hi][wheel]; data[0] carries
+ *  AC Pan (int8) instead of the legacy 0x02 mode byte. See
+ *  op_input_build_mouse_rel_ext for the capability requirement. */
+int op_input_build_mouse_abs_ext(uint8_t out[OP_INPUT_PKT_MOUSE_ABS_SIZE],
+                                  uint8_t buttons,
+                                  uint16_t x,
+                                  uint16_t y,
+                                  int8_t wheel,
+                                  int8_t hpan);
 
 /** Build a press+release keyboard sequence (two packets consecutively). */
 int op_input_build_press_release(uint8_t out[2 * OP_INPUT_PKT_KEYBOARD_SIZE],
@@ -180,6 +221,8 @@ void op_input_hex_dump(const uint8_t data[], int len, char out[]);
 #define KM_MS_BTN_LEFT   OP_INPUT_MS_BTN_LEFT
 #define KM_MS_BTN_RIGHT  OP_INPUT_MS_BTN_RIGHT
 #define KM_MS_BTN_MIDDLE OP_INPUT_MS_BTN_MIDDLE
+#define KM_MS_BTN_BACK   OP_INPUT_MS_BTN_BACK
+#define KM_MS_BTN_FORWARD OP_INPUT_MS_BTN_FORWARD
 
 typedef op_input_parsed_token_t   km_parsed_token_t;
 typedef op_input_script_token_span_t km_script_token_span_t;
@@ -190,6 +233,8 @@ typedef op_input_script_token_span_t km_script_token_span_t;
 #define km_build_keyboard       op_input_build_keyboard
 #define km_build_mouse_rel      op_input_build_mouse_rel
 #define km_build_mouse_abs      op_input_build_mouse_abs
+#define km_build_mouse_rel_ext  op_input_build_mouse_rel_ext
+#define km_build_mouse_abs_ext  op_input_build_mouse_abs_ext
 #define km_build_press_release  op_input_build_press_release
 #define km_parse_token          op_input_parse_token
 #define km_parse_macro          op_input_macro_parse

@@ -142,6 +142,42 @@ int op_input_build_mouse_abs(uint8_t out[OP_INPUT_PKT_MOUSE_ABS_SIZE],
     return OP_INPUT_PKT_MOUSE_ABS_SIZE;
 }
 
+int op_input_build_mouse_rel_ext(uint8_t out[OP_INPUT_PKT_MOUSE_REL_SIZE],
+                                  uint8_t buttons,
+                                  int8_t dx,
+                                  int8_t dy,
+                                  int8_t wheel,
+                                  int8_t hpan) {
+    copy_packet_header(out, MS_HDR);
+    /* Mouse extension: data[0] is AC Pan, not the legacy 0x01 mode byte. */
+    out[5] = (uint8_t)hpan;
+    out[6] = buttons & OP_INPUT_MS_BTN_MASK;
+    out[7] = (uint8_t)dx;
+    out[8] = (uint8_t)dy;
+    out[9] = (uint8_t)wheel;
+    finalize_packet(out, OP_INPUT_PKT_MOUSE_REL_SIZE);
+    return OP_INPUT_PKT_MOUSE_REL_SIZE;
+}
+
+int op_input_build_mouse_abs_ext(uint8_t out[OP_INPUT_PKT_MOUSE_ABS_SIZE],
+                                  uint8_t buttons,
+                                  uint16_t x,
+                                  uint16_t y,
+                                  int8_t wheel,
+                                  int8_t hpan) {
+    copy_packet_header(out, MS_ABS_HDR);
+    /* Mouse extension: data[0] is AC Pan, not the legacy 0x02 mode byte. */
+    out[5] = (uint8_t)hpan;
+    out[6] = buttons & OP_INPUT_MS_BTN_MASK;
+    out[7] = x & 0xFF;
+    out[8] = (x >> 8) & 0xFF;
+    out[9] = y & 0xFF;
+    out[10] = (y >> 8) & 0xFF;
+    out[11] = (uint8_t)wheel;
+    finalize_packet(out, OP_INPUT_PKT_MOUSE_ABS_SIZE);
+    return OP_INPUT_PKT_MOUSE_ABS_SIZE;
+}
+
 int op_input_build_press_release(uint8_t out[2 * OP_INPUT_PKT_KEYBOARD_SIZE],
                                   uint8_t modifiers,
                                   uint8_t hid_code,
